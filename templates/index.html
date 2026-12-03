@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PRODIGY_CS_04 | Consent-Based Keylogger Demonstration</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="page-header">
+      <div>
+        <span class="badge">PRODIGY_CS_04 • TASK 04</span>
+        <h1>Ethical Keystroke Event Demonstration</h1>
+        <p class="subtitle">Prodigy Infotech Cyber Security Internship • Consent-Based, Dedicated-Input-Only Sandbox</p>
+      </div>
+      <div id="recordingIndicator" class="recording-pill status-stopped" aria-live="polite">
+        <span class="status-dot"></span>
+        <span id="recordingText">RECORDING STOPPED</span>
+      </div>
+    </header>
+
+    <section class="card edu-card">
+      <h2>Educational Purpose & Ethical Safeguards</h2>
+      <p>
+        This demonstration illustrates how browser keyboard event listeners operate inside a strictly controlled,
+        transparent environment—and why unauthorized keylogging is unethical and illegal.
+      </p>
+      <ul class="safeguard-list">
+        <li><strong>Dedicated Input Only:</strong> JavaScript listeners are attached exclusively to the test input box below; typing anywhere else on the page or OS is never monitored.</li>
+        <li><strong>Explicit Consent & Visible Status:</strong> Recording cannot start until you check the consent box, and the status badge remains continuously visible.</li>
+        <li><strong>No Typed Content or Sensitive Capture:</strong> Only the key identifier (e.g., <code>KeyA</code>, <code>Enter</code>), timestamp, and session ID are recorded—not your typed text, passwords, or clipboard data.</li>
+      </ul>
+    </section>
+
+    <section class="card controls-card">
+      <div class="consent-row">
+        <input type="checkbox" id="consentCheckbox" />
+        <label for="consentCheckbox">
+          I explicitly consent to recording non-content keystroke metadata (key identifier, timestamp, session ID)
+          strictly inside the dedicated test input area below.
+        </label>
+      </div>
+
+      <div class="action-bar">
+        <button type="button" id="startBtn" class="btn btn-primary" disabled>Start Recording</button>
+        <button type="button" id="stopBtn" class="btn btn-danger" disabled>Stop Recording</button>
+        <button type="button" id="saveBtn" class="btn btn-cyan">Save Log to File</button>
+        <a id="exportBtn" class="btn btn-secondary" href="/api/export">Export Log (JSON)</a>
+        <button type="button" id="clearBtn" class="btn btn-secondary">Clear Log</button>
+      </div>
+
+      <div id="statusFeedback" class="feedback-banner">
+        Grant explicit consent above and click <strong>Start Recording</strong> to test inside the sandbox.
+      </div>
+    </section>
+
+    <section class="workspace-grid">
+      <article class="card">
+        <h2>Dedicated Test Input Area (Monitored Only When Active)</h2>
+        <textarea
+          id="dedicatedTestInput"
+          rows="6"
+          placeholder="Click Start Recording, then type here to observe permitted keystroke metadata..."
+          autocomplete="off"
+          spellcheck="false"
+        ></textarea>
+
+        <div class="outside-box">
+          <label for="outsideControlInput">Outside Input Field (Never Monitored — Verification Control)</label>
+          <input
+            type="text"
+            id="outsideControlInput"
+            placeholder="Type here to verify events outside the dedicated area are NEVER recorded..."
+            autocomplete="off"
+          />
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="log-head">
+          <h2>Live Keystroke Event Log</h2>
+          <span id="eventCountBadge" class="count-pill">0 events</span>
+        </div>
+        <div class="session-meta" id="sessionMeta">Session: Not started</div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Key Identifier</th>
+                <th>Event</th>
+                <th>Timestamp (UTC)</th>
+              </tr>
+            </thead>
+            <tbody id="eventTableBody">
+              <tr id="emptyRow">
+                <td colspan="4" class="empty-cell">No keystroke events recorded yet.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+  </div>
+
+  <script>
+    const consentCheckbox = document.getElementById("consentCheckbox");
+    const startBtn = document.getElementById("startBtn");
+    const stopBtn = document.getElementById("stopBtn");
+    const saveBtn = document.getElementById("saveBtn");
+    const clearBtn = document.getElementById("clearBtn");
+    const dedicatedInput = document.getElementById("dedicatedTestInput");
+    const recordingIndicator = document.getElementById("recordingIndicator");
+    const recordingText = document.getElementById("recordingText");
+    const statusFeedback = document.getElementById("statusFeedback");
+    const eventCountBadge = document.getElementById("eventCountBadge");
+    const sessionMeta = document.getElementById("sessionMeta");
+    const eventTableBody = document.getElementById("eventTableBody");
+
+    let isRecording = false;
+
+    function updateIndicator(status) {
+      isRecording = Boolean(status && status.active);
+      if (isRecording) {
+        recordingIndicator.className = "recording-pill status-active";
+        recordingText.textContent = "RECORDING ACTIVE";
+      } else {
+        recordingIndicator.className = "recording-pill status-stopped";
+        recordingText.textContent = "RECORDING STOPPED";
+      }
+      startBtn.disabled = isRecording || !consentCheckbox.checked;
+      stopBtn.disabled = !isRecording;
+      eventCountBadge.textContent = `${status ? status.event_count : 0} event(s)`;
+      sessionMeta.textContent = status && status.session_id
+        ? `Session: ${status.session_id} | Started: ${status.started_at || "-"}`
+        : "Session: Not started";
+    }
+
+    function appendEventRow(ev) {
+      const emptyRow = document.getElementById("emptyRow");
+      if (emptyRow) emptyRow.remove();
+
+      const tr = document.createElement("tr");
+      const cells = [ev.index, ev.key_identifier, ev.event_type, ev.timestamp];
+      cells.forEach((val) => {
+        const td = document.createElement("td");
+        td.textContent = String(val);
+        tr.appendChild(td);
+      });
+      eventTableBody.prepend(tr);
+    }
+
+    function setFeedback(text, isError = false) {
+      statusFeedback.textContent = text;
+      statusFeedback.className = isError ? "feedback-banner feedback-error" : "feedback-banner";
+    }
+
+    consentCheckbox.addEventListener("change", () => {
+      startBtn.disabled = isRecording || !consentCheckbox.checked;
+    });
+
+    startBtn.addEventListener("click", async () => {
+      const res = await fetch("/api/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ consent: consentCheckbox.checked }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFeedback(data.error || "Failed to start session.", true);
+        return;
+      }
+      updateIndicator(data.status);
+      setFeedback(data.message);
+      dedicatedInput.focus();
+    });
+
+    stopBtn.addEventListener("click", async () => {
+      const res = await fetch("/api/stop", { method: "POST" });
+      const data = await res.json();
+      updateIndicator(data.status);
+      setFeedback(data.message);
+    });
+
+    // Strictly attach keyboard listener ONLY to #dedicatedTestInput (never document/window).
+    dedicatedInput.addEventListener("keydown", async (event) => {
+      if (!isRecording || !consentCheckbox.checked) return;
+
+      const keyCode = event.code || (event.key && event.key.length > 1 ? event.key : "AlphaKey");
+      const res = await fetch("/api/event", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          key_code: keyCode,
+          event_type: "keydown",
+          source_element_id: event.currentTarget.id,
+        }),
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      updateIndicator(data.status);
+      appendEventRow(data.event);
+    });
+
+    saveBtn.addEventListener("click", async () => {
+      const res = await fetch("/api/save", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) {
+        setFeedback(data.error || "Unable to save log.", true);
+        return;
+      }
+      setFeedback(data.message);
+    });
+
+    clearBtn.addEventListener("click", async () => {
+      const res = await fetch("/api/clear", { method: "POST" });
+      const data = await res.json();
+      eventTableBody.innerHTML = '<tr id="emptyRow"><td colspan="4" class="empty-cell">No keystroke events recorded yet.</td></tr>';
+      dedicatedInput.value = "";
+      updateIndicator(data.status);
+      setFeedback(data.message);
+    });
+  </script>
+</body>
+</html>
